@@ -1,0 +1,7 @@
+data/
+*.csv
+*.rds
+*.dic
+.Rhistory
+.RData
+.Rproj.user/
