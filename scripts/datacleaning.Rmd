@@ -1,0 +1,137 @@
+---
+title: "HL Stage metro vs non metro data cleaning"
+author: "Yabsra"
+date: "2026-11-25"
+output: html_document
+---
+
+```{r}
+library(tidyverse)
+
+df <- read_csv("C:/Users/yabsr/OneDrive/seer_hl_2012_2021.csv")
+
+nrow(df)
+names(df)
+
+
+
+```
+#rename variables
+```{r}
+df <- df |>
+  rename(race = 1, sex = 2, income = 3, rucc = 4, age = 5,
+         surv = 6, css = 7, aa = 8, eod18 = 9, ajcc7 = 10,
+         year = 11, cmb = 12, id = 13, marital = 14, source = 15)
+
+names(df)
+table(df$race, useNA = "ifany")
+```
+#Count variables
+```{r}
+count(df, race)
+count(df, rucc)
+count(df, source)
+count(df, aa)
+count(df, cmb)
+count(df, eod18)
+```
+#build a table of stage in diagnosis by year
+```{r}
+df <- df |>
+  mutate(
+    age_num = parse_number(age),               # "69 years" -> 69, "90+ years" -> 90
+    stage = case_when(
+      year <= 2015        ~ str_remove(aa, "Stage "),
+      year %in% 2016:2017 ~ str_sub(cmb, 1, 1),
+      year >= 2018        ~ str_sub(eod18, 1, 1)),
+    stage = recode(stage, "I" = "1", "II" = "2", "III" = "3", "IV" = "4"),
+    stage = if_else(stage %in% c("1", "2", "3", "4"), as.numeric(stage), NA)
+  )
+
+table(df$year, df$stage, useNA = "ifany")
+```
+#excluding variables that are not used for the study
+```{r}
+n0 <- nrow(df)
+
+d1 <- df |> filter(age_num >= 18)
+d2 <- d1 |> filter(!source %in% c("Autopsy only", "Death certificate only"))
+d3 <- d2 |> arrange(id, year) |> distinct(id, .keep_all = TRUE)
+d4 <- d3 |> filter(!is.na(stage))
+d5 <- d4 |> filter(!str_detect(rucc, "Unknown"))
+d6 <- d5 |> filter(race != "Non-Hispanic Unknown Race")
+
+flow <- tibble(
+  step = c("HL cases 2012-2021", "Age >= 18", "Excl. autopsy/death cert.",
+           "First HL per patient", "Known stage", "Known RUCC", "Known race"),
+  n = c(n0, nrow(d1), nrow(d2), nrow(d3), nrow(d4), nrow(d5), nrow(d6)))
+flow |> mutate(excluded = lag(n) - n)
+```
+#flow chart for the final analysis sample
+```{r}
+library(DiagrammeR)
+
+box <- c("HL cases, SEER 17, 2012-2021", "Age 18 or older",
+         "Excl. autopsy/death certificate only", "First HL tumor per patient",
+         "Known Ann Arbor stage", "Known county of residence (RUCC)",
+         "Analytic sample")
+ex  <- c("Age < 18", "Autopsy/death certificate only", "Duplicate HL tumors",
+         "Unknown stage", "Unknown RUCC", "Unknown race")
+excl <- flow$n[-7] - flow$n[-1]
+
+nodes <- paste0('n', 1:7, ' [label="', box, '\\nn = ',
+                format(flow$n, big.mark = ","), '"]', collapse = "\n")
+edges <- paste0('n', 1:6, ' -> n', 2:7, ' [label="  Excluded: ', ex,
+                ' (n = ', excl, ')"]', collapse = "\n")
+
+grViz(paste("digraph { node [shape = box, fontname = Helvetica]
+             edge [fontname = Helvetica, fontsize = 10]",
+            nodes, edges, "}"))
+```
+#Recode the variables
+```{r}
+hl <- d6 |>
+  mutate(
+    metro = factor(if_else(str_detect(rucc, "^Nonmetro"), "Nonmetropolitan", "Metropolitan"),
+                   levels = c("Metropolitan", "Nonmetropolitan")),
+    late  = if_else(stage >= 3, 1, 0),
+    race4 = case_when(
+      race == "Non-Hispanic White"   ~ "Non-Hispanic White",
+      race == "Non-Hispanic Black"   ~ "Non-Hispanic Black",
+      race == "Hispanic (All Races)" ~ "Hispanic",
+      TRUE                           ~ "Non-Hispanic Other") |>
+      factor(levels = c("Non-Hispanic White", "Non-Hispanic Black",
+                        "Hispanic", "Non-Hispanic Other")),
+    age_cat = cut(age_num, c(17, 39, 59, 74, Inf),
+                  labels = c("18-39", "40-59", "60-74", "75+")),
+    sex = factor(sex),
+    income4 = cut(parse_number(income), c(-Inf, 70000, 90000, 110000, Inf), right = FALSE,
+                  labels = c("<$70,000", "$70,000-89,999", "$90,000-109,999", "≥$110,000")),
+    year_cat = cut(year, c(2011, 2015, 2017, 2021),
+                   labels = c("2012-2015", "2016-2017", "2018-2021"))
+  )
+
+count(hl, year, year_cat)
+```
+#build a descriptive tabe
+```{r}
+install.packages("gtsummary")
+```
+```{r}
+library(gtsummary)
+hl |>
+  mutate(late = factor(late, levels = c(0, 1),
+                       labels = c("Early-stage Hodgkin lymphoma (I-II)",
+                                  "Late-stage Hodgkin lymphoma (III-IV)"))) |>
+  select(late, metro, age_cat, sex, race4, year_cat, income4) |>
+  tbl_summary(
+    by = late,
+    label = list(metro ~ "County of residence", age_cat ~ "Age group, years",
+                 sex ~ "Sex", race4 ~ "Race/ethnicity",
+                 year_cat ~ "Year of diagnosis",
+                 income4 ~ "County median household income")
+  ) |>
+  add_overall() |>
+  bold_labels() |>
+  modify_caption("**Table 1. Characteristics of adults with Hodgkin lymphoma by stage at diagnosis, SEER 17, 2012-2021**")
+```
