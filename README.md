@@ -30,6 +30,7 @@ SEER data are **not included** in this repository (SEER Research Data Use Agreem
 ![Table 1](output/table1.png)
 ![Table 2](output/table2.png)
 ![Table 3](output/table3.png)
+![Flow chart](output/fig0_flowchart.png)
 
 ## Repository structure
 - `scripts/` - R Markdown: data cleaning, analysis, tables, figures
