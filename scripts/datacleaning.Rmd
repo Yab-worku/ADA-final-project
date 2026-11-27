@@ -1,5 +1,5 @@
 ---
-title: "HL Stage metro vs non metro data cleaning"
+title: "Metropolitan vs Nonmetropolitan Residence association with Late-Stage Hodgkin Lymphoma Diagnosis Among US Adults: SEER 2012–2021"
 author: "Yabsra"
 date: "2026-11-25"
 output: html_document
@@ -115,9 +115,6 @@ count(hl, year, year_cat)
 ```
 #build a descriptive tabe
 ```{r}
-install.packages("gtsummary")
-```
-```{r}
 library(gtsummary)
 tbl1 <- hl |>
   mutate(late = factor(late, levels = c(0, 1),
@@ -133,8 +130,119 @@ tbl1 <- hl |>
   ) |>
   add_overall() |>
   bold_labels() |>
-  modify_caption("**Table 1. Characteristics of adults with Hodgkin lymphoma by stage at diagnosis, SEER 17, 2012-2021**")
+  modify_caption("Table 1. Characteristics of adults with Hodgkin lymphoma by stage at diagnosis, SEER 17, 2012-2021")
 
 tbl1
-tbl1 |> as_gt() |> gt::gtsave("../output/table1.docx")
+
+tbl1 |>
+  as_flex_table() |>
+  flextable::fontsize(size = 9, part = "all") |>
+  flextable::set_table_properties(layout = "autofit", width = 1) |>
+  flextable::save_as_docx(path = "../output/table1.docx")
 ```
+# Analysis
+#1 proportion late-stage with 95% CI, by county type
+
+```{r}
+hl |>
+  group_by(metro) |>
+  summarise(
+    N = n(),
+    late_n = sum(late),
+    pct   = 100 * mean(late),
+    lower = 100 * binom.test(sum(late), n())$conf.int[1],
+    upper = 100 * binom.test(sum(late), n())$conf.int[2]
+  ) |>
+  mutate(ci = sprintf("%.1f (%.1f-%.1f)", pct, lower, upper)) |>
+  select(`County of residence` = metro, N, `Late-stage, n` = late_n,
+         `Late-stage, % (95% CI)` = ci) |>
+  gt::gt() |>
+  gt::tab_header(title = "Late-stage Hodgkin lymphoma by county of residence") |>
+  gt::tab_source_note("95% CI: exact binomial.")
+```
+#2 crude and adjusted model analysis
+```{r}
+m1 <- glm(late ~ metro, data = hl, family = binomial)
+m2 <- glm(late ~ metro + age_cat + sex + race4 + year_cat, data = hl, family = binomial)
+
+labs <- list(metro ~ "County of residence", age_cat ~ "Age group, years",
+             sex ~ "Sex", race4 ~ "Race/ethnicity", year_cat ~ "Year of diagnosis")
+
+tbl_merge(
+  list(tbl_regression(m1, exponentiate = TRUE, label = labs[1]),
+       tbl_regression(m2, exponentiate = TRUE, label = labs)),
+  tab_spanner = c("**Crude OR**", "**Adjusted OR**"),
+  quiet = TRUE
+) |>
+  bold_labels() |>
+  modify_caption("**Table 2. Odds of late-stage Hodgkin lymphoma by county of residence**") 
+```
+#3 Graphs
+# Forest plot of adjusted odds ratio
+```{r}
+fig1 <- tbl_regression(m2, exponentiate = TRUE, label = labs) |>
+  plot() +
+  ggplot2::labs(title = "Adjusted odds of late-stage Hodgkin lymphoma",
+                x = "Adjusted odds ratio (95% CI)")
+fig1
+ggsave("../output/fig1_forest.png", fig1, width = 7, height = 5, dpi = 300)
+```
+#Figure 2 percentage of late-stage by county type
+```{r}
+fig2 <- hl |>
+  group_by(metro) |>
+  summarise(pct = 100 * mean(late),
+            lo  = 100 * binom.test(sum(late), n())$conf.int[1],
+            hi  = 100 * binom.test(sum(late), n())$conf.int[2]) |>
+  ggplot(aes(metro, pct)) +
+  geom_col(width = 0.5, fill = "#4C72B0") +
+  geom_errorbar(aes(ymin = lo, ymax = hi), width = 0.1) +
+  labs(title = "Late-stage Hodgkin lymphoma by county of residence",
+       x = NULL, y = "Late-stage Hodgkin lymphoma, % (95% CI)") +
+  theme_minimal()
+fig2
+ggsave("../output/fig2_late_stage.png", fig2, width = 5, height = 4, dpi = 300)
+```
+# 4 sensitivity analysis
+```{r}
+m3 <- glm(late ~ metro + age_cat + sex + race4,
+          data = filter(hl, year >= 2018), family = binomial)
+m4 <- glm(late ~ metro + age_cat + sex + race4 + year_cat + income4,
+          data = hl, family = binomial)
+
+tbl_merge(
+  list(tbl_regression(m2, exponentiate = TRUE, include = metro,
+                      label = metro ~ "County of residence"),
+       tbl_regression(m3, exponentiate = TRUE, include = metro,
+                      label = metro ~ "County of residence"),
+       tbl_regression(m4, exponentiate = TRUE, include = metro,
+                      label = metro ~ "County of residence")),
+  tab_spanner = c("**Main model**", "**2018-2021 only**", "**+ County income**")
+) |>
+  bold_labels() |>
+  modify_caption("**Table 3. Sensitivity analyses: adjusted odds of late-stage Hodgkin lymphoma**")
+```
+#5 Model diagnostics
+```{r} 
+library(car)
+library(ResourceSelection)
+
+# 1. Multicollinearity (VIF < 5)
+vif(m2)
+
+# 2. Influential observations: Cook's distance
+cd <- cooks.distance(m2)
+max(cd)
+sum(cd > 4 / nrow(hl))
+plot(cd, type = "h", ylab = "Cook's distance")
+abline(h = 4 / nrow(hl), col = "red")
+
+# 3. Influence on the exposure estimate: DFBETAs
+db <- dfbetas(m2)[, "metroNonmetropolitan"]
+max(abs(db))
+sum(abs(db) > 2 / sqrt(nrow(hl)))
+
+# 4. Goodness of fit: Hosmer-Lemeshow
+hoslem.test(m2$y, fitted(m2), g = 10)
+```
+
