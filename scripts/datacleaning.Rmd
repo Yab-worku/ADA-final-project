@@ -119,7 +119,7 @@ install.packages("gtsummary")
 ```
 ```{r}
 library(gtsummary)
-hl |>
+tbl1 <- hl |>
   mutate(late = factor(late, levels = c(0, 1),
                        labels = c("Early-stage Hodgkin lymphoma (I-II)",
                                   "Late-stage Hodgkin lymphoma (III-IV)"))) |>
@@ -134,4 +134,7 @@ hl |>
   add_overall() |>
   bold_labels() |>
   modify_caption("**Table 1. Characteristics of adults with Hodgkin lymphoma by stage at diagnosis, SEER 17, 2012-2021**")
+
+tbl1
+tbl1 |> as_gt() |> gt::gtsave("../output/table1.docx")
 ```
