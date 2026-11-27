@@ -39,13 +39,13 @@ count(df, eod18)
 ```{r}
 df <- df |>
   mutate(
-    age_num = parse_number(age),               # "69 years" -> 69, "90+ years" -> 90
+    age_num = parse_number(age),
     stage = case_when(
       year <= 2015        ~ str_remove(aa, "Stage "),
       year %in% 2016:2017 ~ str_sub(cmb, 1, 1),
       year >= 2018        ~ str_sub(eod18, 1, 1)),
-    stage = recode(stage, "I" = "1", "II" = "2", "III" = "3", "IV" = "4"),
-    stage = if_else(stage %in% c("1", "2", "3", "4"), as.numeric(stage), NA)
+    stage = dplyr::recode(stage, "I" = "1", "II" = "2", "III" = "3", "IV" = "4"),
+    stage = as.numeric(if_else(stage %in% c("1", "2", "3", "4"), stage, NA))
   )
 
 table(df$year, df$stage, useNA = "ifany")
@@ -139,6 +139,7 @@ tbl1 |>
   flextable::fontsize(size = 9, part = "all") |>
   flextable::set_table_properties(layout = "autofit", width = 1) |>
   flextable::save_as_docx(path = "../output/table1.docx")
+tbl1 |> as_flex_table() |> flextable::save_as_image(path = "../output/table1.png")
 ```
 # Analysis
 #1 proportion late-stage with 95% CI, by county type
@@ -168,14 +169,23 @@ m2 <- glm(late ~ metro + age_cat + sex + race4 + year_cat, data = hl, family = b
 labs <- list(metro ~ "County of residence", age_cat ~ "Age group, years",
              sex ~ "Sex", race4 ~ "Race/ethnicity", year_cat ~ "Year of diagnosis")
 
-tbl_merge(
+tbl2 <- tbl_merge(
   list(tbl_regression(m1, exponentiate = TRUE, label = labs[1]),
        tbl_regression(m2, exponentiate = TRUE, label = labs)),
   tab_spanner = c("**Crude OR**", "**Adjusted OR**"),
   quiet = TRUE
 ) |>
   bold_labels() |>
-  modify_caption("**Table 2. Odds of late-stage Hodgkin lymphoma by county of residence**") 
+  modify_caption("Table 2. Odds of late-stage Hodgkin lymphoma by county of residence")
+
+tbl2
+
+tbl2 |>
+  as_flex_table() |>
+  flextable::fontsize(size = 9, part = "all") |>
+  flextable::set_table_properties(layout = "autofit", width = 1) |>
+  flextable::save_as_docx(path = "../output/table2.docx")
+tbl2 |> as_flex_table() |> flextable::save_as_image(path = "../output/table2.png")
 ```
 #3 Graphs
 # Forest plot of adjusted odds ratio
@@ -210,17 +220,23 @@ m3 <- glm(late ~ metro + age_cat + sex + race4,
 m4 <- glm(late ~ metro + age_cat + sex + race4 + year_cat + income4,
           data = hl, family = binomial)
 
-tbl_merge(
-  list(tbl_regression(m2, exponentiate = TRUE, include = metro,
-                      label = metro ~ "County of residence"),
-       tbl_regression(m3, exponentiate = TRUE, include = metro,
-                      label = metro ~ "County of residence"),
-       tbl_regression(m4, exponentiate = TRUE, include = metro,
-                      label = metro ~ "County of residence")),
+tbl3 <- tbl_merge(
+  list(tbl_regression(m2, exponentiate = TRUE, include = metro, label = labs[1]),
+       tbl_regression(m3, exponentiate = TRUE, include = metro, label = labs[1]),
+       tbl_regression(m4, exponentiate = TRUE, include = metro, label = labs[1])),
   tab_spanner = c("**Main model**", "**2018-2021 only**", "**+ County income**")
 ) |>
   bold_labels() |>
-  modify_caption("**Table 3. Sensitivity analyses: adjusted odds of late-stage Hodgkin lymphoma**")
+  modify_caption("Table 3. Sensitivity analyses: adjusted odds of late-stage Hodgkin lymphoma")
+
+tbl3
+
+tbl3 |>
+  as_flex_table() |>
+  flextable::fontsize(size = 9, part = "all") |>
+  flextable::set_table_properties(layout = "autofit", width = 1) |>
+  flextable::save_as_docx(path = "../output/table3.docx")
+tbl3 |> as_flex_table() |> flextable::save_as_image(path = "../output/table3.png")
 ```
 #5 Model diagnostics
 ```{r} 
