@@ -17,8 +17,10 @@ SEER data are **not included** in this repository (SEER Research Data Use Agreem
 - **Covariates:** age group, sex, race/ethnicity, year of diagnosis
 - **Stage harmonization:** Ann Arbor stage (2012-2015), Derived SEER Combined Stage Group (2016-2017), Derived EOD 2018 Stage Group (2018-2021)
 - **Analysis:** crude and multivariable logistic regression; diagnostics (VIF, Cook's distance, DFBETAs, Hosmer-Lemeshow); sensitivity analyses restricted to 2018-2021 and adjusted for county median household income
-
+#Study population
+![Flow chart](output/fig0_flowchart.png)
 ## Key findings
+
 - Analytic sample: 18,621 adults (1,862 nonmetropolitan)
 - Late-stage diagnosis: 46.6% metropolitan vs 46.8% nonmetropolitan
 - Nonmetropolitan residence was not associated with late-stage HL (aOR 1.03, 95% CI 0.93-1.14); results were similar in sensitivity analyses
@@ -30,7 +32,7 @@ SEER data are **not included** in this repository (SEER Research Data Use Agreem
 ![Table 1](output/table1.png)
 ![Table 2](output/table2.png)
 ![Table 3](output/table3.png)
-![Flow chart](output/fig0_flowchart.png)
+
 
 ## Repository structure
 - `scripts/` - R Markdown: data cleaning, analysis, tables, figures
